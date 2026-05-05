@@ -1,0 +1,8 @@
+{
+  "schema": "schema/agent_p2p_messaging.graphql",
+  "requiredTypes": 11,
+  "queries": 8,
+  "mutations": 7,
+  "examples": 3,
+  "validatedAt": "2026-05-05T00:21:08.036Z"
+}

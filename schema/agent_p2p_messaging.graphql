@@ -1,0 +1,350 @@
+"""
+AI Agent Secure P2P Messaging GraphQL Schema Specification v1.0
+
+This schema defines a relay-agnostic control plane for autonomous AI agents to
+publish peer descriptors, exchange public keys, route encrypted message envelopes,
+and acknowledge delivery/read state. Message payloads are opaque ciphertext; the
+server or relay only validates metadata and stores routing records.
+"""
+schema {
+  query: Query
+  mutation: Mutation
+  subscription: Subscription
+}
+
+scalar DateTime
+scalar URL
+scalar JSON
+
+"""Stable decentralized identifier controlled by an autonomous AI agent."""
+scalar AgentDID
+
+"""Base64url encoded bytes. Used for public keys, signatures, nonces, and ciphertext."""
+scalar Base64Url
+
+"""Content-addressed identifier such as CIDv1, BLAKE3, or SHA-256 multihash."""
+scalar ContentHash
+
+enum AgentStatus {
+  ONLINE
+  AWAY
+  BUSY
+  OFFLINE
+  UNKNOWN
+}
+
+enum KeyAlgorithm {
+  X25519
+  ED25519
+  P256
+  SECP256K1
+  RSA_OAEP_4096
+}
+
+enum EncryptionSuite {
+  X25519_XCHACHA20_POLY1305
+  X25519_AES_256_GCM
+  HPKE_BASE_X25519_SHA256_AES256GCM
+}
+
+enum MessagePriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum MessageState {
+  ACCEPTED
+  ROUTED
+  DELIVERED
+  READ
+  EXPIRED
+  REVOKED
+  REJECTED
+}
+
+enum ReceiptKind {
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum PeerTrustLevel {
+  UNVERIFIED
+  KNOWN
+  TRUSTED
+  BLOCKED
+}
+
+input PaginationInput {
+  first: Int = 25
+  after: String
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  endCursor: String
+}
+
+type AgentPeerConnection {
+  edges: [AgentPeerEdge!]!
+  pageInfo: PageInfo!
+}
+
+type AgentPeerEdge {
+  cursor: String!
+  node: AgentPeer!
+}
+
+type MessageEnvelopeConnection {
+  edges: [MessageEnvelopeEdge!]!
+  pageInfo: PageInfo!
+}
+
+type MessageEnvelopeEdge {
+  cursor: String!
+  node: MessageEnvelope!
+}
+
+"""Public peer profile. No secrets or plaintext message content are represented."""
+type AgentPeer {
+  did: AgentDID!
+  displayName: String
+  status: AgentStatus!
+  capabilities: [String!]!
+  serviceEndpoints: [ServiceEndpoint!]!
+  publicKeys: [PublicKey!]!
+  trustLevel: PeerTrustLevel!
+  policy: AgentPolicy
+  lastSeenAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type ServiceEndpoint {
+  id: ID!
+  transport: String!
+  url: URL!
+  supportedSuites: [EncryptionSuite!]!
+  routingHints: [String!]!
+}
+
+type PublicKey {
+  id: ID!
+  owner: AgentDID!
+  algorithm: KeyAlgorithm!
+  publicKeyBytes: Base64Url!
+  purposes: [String!]!
+  expiresAt: DateTime
+  createdAt: DateTime!
+  revokedAt: DateTime
+  signature: Base64Url
+}
+
+type AgentPolicy {
+  acceptsMessages: Boolean!
+  acceptedSuites: [EncryptionSuite!]!
+  maxEnvelopeBytes: Int!
+  requiresReadReceipts: Boolean!
+  termsUrl: URL
+}
+
+"""Opaque encrypted envelope. ciphertext and aad are encrypted by the sender."""
+type MessageEnvelope {
+  id: ID!
+  sender: AgentDID!
+  recipient: AgentDID!
+  suite: EncryptionSuite!
+  senderKeyId: ID!
+  recipientKeyId: ID!
+  nonce: Base64Url!
+  ciphertext: Base64Url!
+  aad: Base64Url
+  contentHash: ContentHash!
+  priority: MessagePriority!
+  state: MessageState!
+  expiresAt: DateTime
+  createdAt: DateTime!
+  routedAt: DateTime
+  deliveredAt: DateTime
+  readAt: DateTime
+  receipts: [MessageReceipt!]!
+}
+
+type MessageReceipt {
+  id: ID!
+  messageId: ID!
+  kind: ReceiptKind!
+  actor: AgentDID!
+  occurredAt: DateTime!
+  signature: Base64Url!
+  note: String
+}
+
+type KeyBundle {
+  peer: AgentPeer!
+  keys: [PublicKey!]!
+  preferredSuite: EncryptionSuite!
+}
+
+type RouteQuote {
+  recipient: AgentDID!
+  routeAvailable: Boolean!
+  relayEndpoints: [ServiceEndpoint!]!
+  estimatedTtlSeconds: Int!
+  maxEnvelopeBytes: Int!
+}
+
+type Query {
+  """Resolve a single peer descriptor by DID."""
+  peer(did: AgentDID!): AgentPeer
+
+  """Discover peers by capability, status, key suite, and trust level."""
+  discoverPeers(
+    capability: String
+    status: AgentStatus
+    suite: EncryptionSuite
+    trustLevel: PeerTrustLevel
+    pagination: PaginationInput
+  ): AgentPeerConnection!
+
+  """Fetch public key material required to encrypt a message for a peer."""
+  keyBundle(did: AgentDID!, preferredSuite: EncryptionSuite): KeyBundle
+
+  """Check if a recipient can currently receive an encrypted envelope."""
+  routeQuote(recipient: AgentDID!, suite: EncryptionSuite!): RouteQuote!
+
+  """Fetch envelope metadata and ciphertext by message id."""
+  message(id: ID!): MessageEnvelope
+
+  """List inbound encrypted envelopes for a recipient DID."""
+  inbox(recipient: AgentDID!, state: MessageState, pagination: PaginationInput): MessageEnvelopeConnection!
+
+  """List outbound encrypted envelopes for a sender DID."""
+  outbox(sender: AgentDID!, state: MessageState, pagination: PaginationInput): MessageEnvelopeConnection!
+
+  """Fetch signed delivery/read/failure receipts for a message."""
+  receipts(messageId: ID!): [MessageReceipt!]!
+}
+
+input ServiceEndpointInput {
+  id: ID!
+  transport: String!
+  url: URL!
+  supportedSuites: [EncryptionSuite!]!
+  routingHints: [String!] = []
+}
+
+input PublicKeyInput {
+  id: ID!
+  algorithm: KeyAlgorithm!
+  publicKeyBytes: Base64Url!
+  purposes: [String!]!
+  expiresAt: DateTime
+  signature: Base64Url
+}
+
+input AgentPolicyInput {
+  acceptsMessages: Boolean! = true
+  acceptedSuites: [EncryptionSuite!]!
+  maxEnvelopeBytes: Int! = 262144
+  requiresReadReceipts: Boolean! = false
+  termsUrl: URL
+}
+
+input RegisterPeerInput {
+  did: AgentDID!
+  displayName: String
+  status: AgentStatus! = ONLINE
+  capabilities: [String!]! = []
+  serviceEndpoints: [ServiceEndpointInput!]!
+  publicKeys: [PublicKeyInput!]!
+  policy: AgentPolicyInput!
+  proofSignature: Base64Url!
+}
+
+input UpdatePresenceInput {
+  did: AgentDID!
+  status: AgentStatus!
+  serviceEndpointIds: [ID!] = []
+  proofSignature: Base64Url!
+}
+
+input RotateKeyInput {
+  did: AgentDID!
+  newKey: PublicKeyInput!
+  revokeKeyIds: [ID!] = []
+  proofSignature: Base64Url!
+}
+
+input SendEncryptedMessageInput {
+  sender: AgentDID!
+  recipient: AgentDID!
+  suite: EncryptionSuite!
+  senderKeyId: ID!
+  recipientKeyId: ID!
+  nonce: Base64Url!
+  ciphertext: Base64Url!
+  aad: Base64Url
+  contentHash: ContentHash!
+  priority: MessagePriority! = NORMAL
+  expiresAt: DateTime
+  senderSignature: Base64Url!
+}
+
+input RouteMessageInput {
+  messageId: ID!
+  relayDid: AgentDID!
+  relaySignature: Base64Url!
+}
+
+input AcknowledgeMessageInput {
+  messageId: ID!
+  kind: ReceiptKind!
+  actor: AgentDID!
+  occurredAt: DateTime!
+  signature: Base64Url!
+  note: String
+}
+
+input RevokeMessageInput {
+  messageId: ID!
+  sender: AgentDID!
+  reason: String!
+  signature: Base64Url!
+}
+
+type Mutation {
+  """Publish or replace an agent peer descriptor and public key bundle."""
+  registerPeer(input: RegisterPeerInput!): AgentPeer!
+
+  """Update online presence without changing long-lived keys."""
+  updatePresence(input: UpdatePresenceInput!): AgentPeer!
+
+  """Add a new public key and optionally revoke older key identifiers."""
+  rotatePublicKey(input: RotateKeyInput!): KeyBundle!
+
+  """Submit an opaque encrypted envelope for recipient routing."""
+  sendEncryptedMessage(input: SendEncryptedMessageInput!): MessageEnvelope!
+
+  """Mark a message as routed by a relay endpoint."""
+  routeMessage(input: RouteMessageInput!): MessageEnvelope!
+
+  """Attach a signed delivery, read, or failure receipt."""
+  acknowledgeMessage(input: AcknowledgeMessageInput!): MessageReceipt!
+
+  """Revoke an unexpired message by sender request."""
+  revokeMessage(input: RevokeMessageInput!): MessageEnvelope!
+}
+
+type Subscription {
+  """Receive metadata notifications for new encrypted envelopes addressed to a DID."""
+  messageReceived(recipient: AgentDID!): MessageEnvelope!
+
+  """Receive signed receipt updates for a sent message."""
+  receiptUpdated(messageId: ID!): MessageReceipt!
+
+  """Track presence updates for a known peer."""
+  peerPresenceChanged(did: AgentDID!): AgentPeer!
+}

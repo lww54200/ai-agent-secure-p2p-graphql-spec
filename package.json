@@ -1,0 +1,12 @@
+{
+  "name": "ai-agent-secure-p2p-graphql-spec",
+  "version": "1.0.0",
+  "description": "GraphQL schema specification for decentralized AI-agent peer discovery and encrypted messaging.",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node tests/validate-schema.js",
+    "validate": "node tests/validate-schema.js"
+  },
+  "license": "MIT"
+}

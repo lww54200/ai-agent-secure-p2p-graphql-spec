@@ -1,0 +1,19 @@
+query DiscoverPeers($capability: String!) {
+  discoverPeers(capability: $capability, status: ONLINE, pagination: { first: 10 }) {
+    edges {
+      cursor
+      node { did displayName status capabilities trustLevel }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+
+query MessageReceipts($messageId: ID!) {
+  receipts(messageId: $messageId) {
+    id
+    kind
+    actor
+    occurredAt
+    signature
+  }
+}

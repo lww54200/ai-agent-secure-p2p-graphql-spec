@@ -1,0 +1,11 @@
+mutation SendEncryptedMessage($input: SendEncryptedMessageInput!) {
+  sendEncryptedMessage(input: $input) {
+    id
+    sender
+    recipient
+    suite
+    state
+    contentHash
+    createdAt
+  }
+}

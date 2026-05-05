@@ -1,0 +1,9 @@
+mutation RegisterPeer($input: RegisterPeerInput!) {
+  registerPeer(input: $input) {
+    did
+    status
+    capabilities
+    publicKeys { id algorithm purposes }
+    serviceEndpoints { id transport url supportedSuites }
+  }
+}
